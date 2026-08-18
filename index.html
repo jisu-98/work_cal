@@ -1,1 +1,866 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>업무 캘린더</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F7F6F3; --surface: #FFFFFF; --border: #E2E0DA; --border-strong: #C8C5BC;
+    --text-primary: #1A1917; --text-secondary: #6B6860; --text-muted: #A09E99;
+    --accent: #2563EB; --accent-light: #EFF6FF; --accent-hover: #1D4ED8;
+    --today-bg: #1A1917; --today-text: #FFFFFF;
+  }
+  body { font-family: 'Noto Sans KR', sans-serif; background: var(--bg); color: var(--text-primary); min-height: 100vh; display: flex; flex-direction: column; }
 
+  /* ── Header ── */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 28px; display: flex; align-items: center; justify-content: space-between; height: 58px; position: sticky; top: 0; z-index: 100; gap: 12px; }
+  .header-left { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+  .logo { font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 14px; color: var(--text-primary); }
+  .logo span { color: var(--accent); }
+  .nav-month { display: flex; align-items: center; gap: 4px; }
+  .nav-btn { background: none; border: 1px solid var(--border); border-radius: 6px; width: 28px; height: 28px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); font-size: 13px; transition: all 0.15s; }
+  .nav-btn:hover { background: var(--bg); border-color: var(--border-strong); color: var(--text-primary); }
+  .month-label { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 600; min-width: 104px; text-align: center; cursor: pointer; padding: 4px 8px; border-radius: 6px; transition: background 0.15s; }
+  .month-label:hover { background: var(--bg); }
+  .today-btn { background: none; border: 1px solid var(--border); border-radius: 6px; padding: 5px 11px; font-size: 12px; font-family: 'Noto Sans KR', sans-serif; cursor: pointer; color: var(--text-secondary); transition: all 0.15s; }
+  .today-btn:hover { background: var(--bg); color: var(--text-primary); border-color: var(--border-strong); }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .search-wrap { position: relative; display: flex; align-items: center; }
+  .search-icon { position: absolute; left: 9px; color: var(--text-muted); font-size: 12px; pointer-events: none; }
+  #searchInput { border: 1px solid var(--border); border-radius: 7px; padding: 6px 28px 6px 28px; font-size: 13px; font-family: 'Noto Sans KR', sans-serif; color: var(--text-primary); background: var(--bg); width: 180px; outline: none; transition: all 0.2s; }
+  #searchInput:focus { border-color: var(--accent); background: white; width: 230px; }
+  #searchInput::placeholder { color: var(--text-muted); }
+  .search-clear { position: absolute; right: 7px; background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 11px; display: none; padding: 2px; }
+  .search-clear:hover { color: var(--text-primary); }
+  .icon-btn { background: none; border: 1px solid var(--border); border-radius: 7px; padding: 6px 11px; font-size: 12px; font-family: 'Noto Sans KR', sans-serif; cursor: pointer; color: var(--text-secondary); transition: all 0.15s; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .icon-btn:hover { background: var(--bg); color: var(--text-primary); border-color: var(--border-strong); }
+  .gcal-btn { background: var(--accent-light); border-color: #BFDBFE; color: var(--accent); font-weight: 500; }
+  .gcal-btn:hover { background: #DBEAFE; }
+  .gcal-btn.connected { background: #D1FAE5; border-color: #6EE7B7; color: #065F46; }
+  .gcal-status { font-size: 11px; font-family: 'JetBrains Mono', monospace; }
+  .gcal-status.on { color: #10B981; }
+  .gcal-status.off { color: var(--text-muted); }
+  .add-btn { background: var(--accent); color: white; border: none; border-radius: 8px; padding: 7px 16px; font-size: 13px; font-family: 'Noto Sans KR', sans-serif; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: background 0.15s; white-space: nowrap; }
+  .add-btn:hover { background: var(--accent-hover); }
+
+  /* ── Sync bar ── */
+  .sync-bar { background: #EFF6FF; border-bottom: 1px solid #BFDBFE; padding: 7px 28px; display: none; align-items: center; gap: 10px; font-size: 12px; color: var(--accent); }
+  .sync-bar.show { display: flex; }
+  .sync-spinner { width: 14px; height: 14px; border: 2px solid #BFDBFE; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Setup banner ── */
+  .setup-banner { background: #FFFBEB; border-bottom: 1px solid #FDE68A; padding: 10px 28px; display: none; align-items: center; gap: 12px; font-size: 13px; }
+  .setup-banner.show { display: flex; }
+  .setup-banner a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .setup-banner a:hover { text-decoration: underline; }
+  .banner-close { margin-left: auto; background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 14px; }
+
+  /* ── Search Results ── */
+  .search-results { display: none; padding: 0 28px 20px; flex-direction: column; gap: 6px; }
+  .search-results.show { display: flex; }
+  .search-header { font-size: 11px; color: var(--text-muted); padding: 4px 0 2px; font-family: 'JetBrains Mono', monospace; }
+  .search-item { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; cursor: pointer; display: flex; align-items: flex-start; gap: 10px; transition: border-color 0.15s; }
+  .search-item:hover { border-color: var(--accent); }
+  .search-item-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; flex-shrink: 0; }
+  .search-item-body { flex: 1; min-width: 0; }
+  .search-item-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search-item-title mark { background: #FEF9C3; color: inherit; border-radius: 2px; padding: 0 1px; }
+  .search-item-date { font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; margin-bottom: 2px; }
+  .search-item-note { font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .search-item-note mark { background: #FEF9C3; color: inherit; border-radius: 2px; padding: 0 1px; }
+  .search-src { font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-left: 4px; font-family: 'JetBrains Mono', monospace; }
+  .search-src.gcal { background: #E0F2FE; color: #0369A1; }
+  .search-src.local { background: #F3F4F6; color: #6B7280; }
+  .search-empty { font-size: 13px; color: var(--text-muted); text-align: center; padding: 28px 0; }
+
+  /* ── Calendar Grid ── */
+  .calendar-wrap { flex: 1; padding: 20px 28px; display: flex; flex-direction: column; }
+  .weekday-row { display: grid; grid-template-columns: repeat(7, 1fr); border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+  .weekday { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 7px 10px; font-size: 10px; font-weight: 500; letter-spacing: 0.8px; text-transform: uppercase; color: var(--text-muted); background: var(--surface); }
+  .weekday:first-child { color: #EF4444; }
+  .weekday:last-child { color: #3B82F6; }
+  .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: minmax(100px, 1fr); border-left: 1px solid var(--border); flex: 1; }
+  .day-cell { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); padding: 7px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; transition: background 0.1s; position: relative; }
+  .day-cell:hover { background: #FAFAF8; }
+  .day-cell.other-month { background: var(--bg); }
+  .day-cell.other-month .day-num { color: var(--text-muted); }
+  .day-cell.today .day-num { background: var(--today-bg); color: var(--today-text); border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .day-cell.sunday .day-num { color: #EF4444; }
+  .day-cell.sunday.today .day-num { background: #EF4444; color: white; }
+  .day-cell.saturday .day-num { color: #3B82F6; }
+  .day-cell.saturday.today .day-num { background: #3B82F6; color: white; }
+  .day-num { font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 500; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .day-events { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow: hidden; }
+  .event-chip { font-size: 11px; padding: 2px 5px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; font-weight: 500; transition: opacity 0.1s; border-left: 3px solid transparent; }
+  .event-chip:hover { opacity: 0.8; }
+  .event-chip.gcal-chip { border-left-style: dashed; }
+  .more-events { font-size: 10px; color: var(--text-muted); padding: 0 5px; font-family: 'JetBrains Mono', monospace; }
+
+  /* ── Modal ── */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; z-index: 200; backdrop-filter: blur(2px); }
+  .overlay.show { display: flex; }
+  .modal { background: var(--surface); border-radius: 12px; width: 440px; max-width: calc(100vw - 40px); box-shadow: 0 20px 60px rgba(0,0,0,0.15); overflow: hidden; }
+  .modal-header { padding: 18px 22px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .modal-title { font-size: 14px; font-weight: 700; }
+  .close-btn { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 17px; padding: 4px; border-radius: 4px; transition: color 0.15s; }
+  .close-btn:hover { color: var(--text-primary); }
+  .modal-body { padding: 18px 22px; display: flex; flex-direction: column; gap: 13px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 11px; font-weight: 500; color: var(--text-secondary); letter-spacing: 0.3px; }
+  .field input, .field textarea { border: 1px solid var(--border); border-radius: 7px; padding: 8px 11px; font-size: 13px; font-family: 'Noto Sans KR', sans-serif; color: var(--text-primary); background: var(--bg); transition: border-color 0.15s; outline: none; }
+  .field input:focus, .field textarea:focus { border-color: var(--accent); background: white; }
+  .field textarea { resize: vertical; min-height: 65px; }
+  .date-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .color-picker { display: flex; gap: 7px; flex-wrap: wrap; }
+  .color-opt { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: transform 0.1s; }
+  .color-opt:hover { transform: scale(1.15); }
+  .modal-footer { padding: 12px 22px 18px; display: flex; gap: 8px; justify-content: flex-end; }
+  .btn-secondary { background: none; border: 1px solid var(--border); border-radius: 7px; padding: 7px 14px; font-size: 12px; font-family: 'Noto Sans KR', sans-serif; cursor: pointer; color: var(--text-secondary); transition: all 0.15s; }
+  .btn-secondary:hover { background: var(--bg); color: var(--text-primary); }
+  .btn-danger { background: none; border: 1px solid #FCA5A5; border-radius: 7px; padding: 7px 14px; font-size: 12px; font-family: 'Noto Sans KR', sans-serif; cursor: pointer; color: #EF4444; transition: all 0.15s; margin-right: auto; }
+  .btn-danger:hover { background: #FEF2F2; }
+  .btn-primary { background: var(--accent); border: none; border-radius: 7px; padding: 7px 16px; font-size: 12px; font-family: 'Noto Sans KR', sans-serif; font-weight: 500; cursor: pointer; color: white; transition: background 0.15s; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .gcal-note { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+  /* ── Detail Popup ── */
+  .detail-popup { position: fixed; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 13px 15px; width: 240px; box-shadow: 0 8px 30px rgba(0,0,0,0.12); z-index: 150; display: none; }
+  .detail-popup.show { display: block; }
+  .detail-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; line-height: 1.4; }
+  .detail-date { font-size: 10px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; margin-bottom: 6px; }
+  .detail-src { font-size: 10px; padding: 1px 6px; border-radius: 3px; display: inline-block; margin-bottom: 6px; font-family: 'JetBrains Mono', monospace; }
+  .detail-src.gcal { background: #E0F2FE; color: #0369A1; }
+  .detail-src.local { background: #F3F4F6; color: #6B7280; }
+  .detail-note { font-size: 11px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 8px; }
+  .detail-actions { display: flex; gap: 7px; }
+  .detail-btn { flex: 1; padding: 5px; font-size: 11px; border-radius: 5px; cursor: pointer; font-family: 'Noto Sans KR', sans-serif; transition: all 0.15s; }
+  .detail-btn.edit { background: var(--accent-light); border: 1px solid #BFDBFE; color: var(--accent); }
+  .detail-btn.edit:hover { background: #DBEAFE; }
+  .detail-btn.del { background: #FEF2F2; border: 1px solid #FCA5A5; color: #EF4444; }
+  .detail-btn.del:hover { background: #FEE2E2; }
+
+  /* ── Y/M Picker ── */
+  .ym-picker { position: fixed; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; box-shadow: 0 8px 30px rgba(0,0,0,0.12); z-index: 300; display: none; width: 260px; }
+  .ym-picker.show { display: block; }
+  .ym-year { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .ym-year-label { font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 14px; }
+  .ym-months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .ym-month-btn { padding: 7px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); cursor: pointer; font-size: 11px; font-family: 'Noto Sans KR', sans-serif; color: var(--text-secondary); transition: all 0.15s; text-align: center; }
+  .ym-month-btn:hover, .ym-month-btn.current { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* ── API Key Setup Modal ── */
+  .setup-modal { background: var(--surface); border-radius: 12px; width: 500px; max-width: calc(100vw - 40px); box-shadow: 0 20px 60px rgba(0,0,0,0.15); overflow: hidden; }
+  .setup-steps { counter-reset: step; display: flex; flex-direction: column; gap: 14px; }
+  .setup-step { display: flex; gap: 12px; align-items: flex-start; }
+  .step-num { width: 22px; height: 22px; background: var(--accent); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+  .step-text { font-size: 13px; line-height: 1.6; color: var(--text-secondary); flex: 1; }
+  .step-text a { color: var(--accent); text-decoration: none; }
+  .step-text a:hover { text-decoration: underline; }
+  .step-text strong { color: var(--text-primary); font-weight: 600; }
+  .api-input-wrap { display: flex; gap: 8px; margin-top: 8px; }
+  .api-input-wrap input { flex: 1; border: 1px solid var(--border); border-radius: 7px; padding: 8px 11px; font-size: 12px; font-family: 'JetBrains Mono', monospace; outline: none; background: var(--bg); }
+  .api-input-wrap input:focus { border-color: var(--accent); background: white; }
+  .api-err { font-size: 11px; color: #EF4444; margin-top: 4px; display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="logo">work<span>.</span>cal</div>
+    <div class="nav-month">
+      <button class="nav-btn" id="prevBtn">&#8249;</button>
+      <div class="month-label" id="monthLabel" onclick="toggleYMPicker(event)"></div>
+      <button class="nav-btn" id="nextBtn">&#8250;</button>
+    </div>
+    <button class="today-btn" onclick="goToday()">오늘</button>
+  </div>
+  <div class="header-right">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="searchInput" placeholder="일정 검색..." oninput="onSearch()" />
+      <button class="search-clear" id="searchClear" onclick="clearSearch()">✕</button>
+    </div>
+    <span class="gcal-status off" id="gcalStatus">● 미연동</span>
+    <button class="icon-btn gcal-btn" id="gcalBtn" onclick="handleGcalBtn()">
+      <span id="gcalBtnText">구글 연동</span>
+    </button>
+    <button class="icon-btn" onclick="exportJSON()">⬇ 백업</button>
+    <button class="icon-btn" onclick="document.getElementById('importFile').click()">⬆ 복원</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)" />
+    <button class="add-btn" onclick="openAddModal()"><span>+</span> 일정 추가</button>
+  </div>
+</header>
+
+<!-- Sync bar -->
+<div class="sync-bar" id="syncBar">
+  <div class="sync-spinner"></div>
+  <span id="syncMsg">구글 캘린더 동기화 중...</span>
+</div>
+
+<!-- Setup banner -->
+<div class="setup-banner" id="setupBanner">
+  <span>⚠️ Google API 키가 설정되지 않았어요.</span>
+  <a href="#" onclick="openSetupModal(); return false;">설정하기 →</a>
+  <button class="banner-close" onclick="document.getElementById('setupBanner').classList.remove('show')">✕</button>
+</div>
+
+<!-- Y/M Picker -->
+<div class="ym-picker" id="ymPicker">
+  <div class="ym-year">
+    <button class="nav-btn" onclick="changePickerYear(-1)">&#8249;</button>
+    <span class="ym-year-label" id="pickerYearLabel"></span>
+    <button class="nav-btn" onclick="changePickerYear(1)">&#8250;</button>
+  </div>
+  <div class="ym-months" id="pickerMonths"></div>
+</div>
+
+<!-- Search Results -->
+<div class="search-results" id="searchResults">
+  <div class="search-header" id="searchHeader"></div>
+  <div id="searchList"></div>
+</div>
+
+<div class="calendar-wrap" id="calendarWrap">
+  <div class="weekday-row">
+    <div class="weekday">Sun</div><div class="weekday">Mon</div><div class="weekday">Tue</div>
+    <div class="weekday">Wed</div><div class="weekday">Thu</div><div class="weekday">Fri</div>
+    <div class="weekday">Sat</div>
+  </div>
+  <div class="days-grid" id="daysGrid"></div>
+</div>
+
+<!-- Add/Edit Modal -->
+<div class="overlay" id="modalOverlay" onclick="handleOverlayClick(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">일정 추가</div>
+      <button class="close-btn" onclick="closeModal()">&#x2715;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>제목 *</label>
+        <input type="text" id="evTitle" placeholder="일정 제목" />
+      </div>
+      <div class="date-row">
+        <div class="field"><label>시작일</label><input type="date" id="evStart" /></div>
+        <div class="field"><label>종료일</label><input type="date" id="evEnd" /></div>
+      </div>
+      <div class="field">
+        <label>메모</label>
+        <textarea id="evNote" placeholder="추가 내용 (선택)"></textarea>
+      </div>
+      <div class="field">
+        <label>색상</label>
+        <div class="color-picker" id="colorPicker"></div>
+      </div>
+      <div class="field" id="gcalSyncField" style="display:none">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+          <input type="checkbox" id="evSyncGcal" style="width:14px;height:14px;accent-color:var(--accent)" />
+          구글 캘린더에도 저장
+        </label>
+        <div class="gcal-note" id="gcalSyncNote"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-danger" id="deleteBtn" onclick="deleteEvent()" style="display:none">삭제</button>
+      <button class="btn-secondary" onclick="closeModal()">취소</button>
+      <button class="btn-primary" onclick="saveEvent()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Popup -->
+<div class="detail-popup" id="detailPopup">
+  <div class="detail-title" id="detailTitle"></div>
+  <div class="detail-date" id="detailDate"></div>
+  <div class="detail-src" id="detailSrc"></div>
+  <div class="detail-note" id="detailNote"></div>
+  <div class="detail-actions">
+    <button class="detail-btn edit" onclick="editFromDetail()">수정</button>
+    <button class="detail-btn del" onclick="deleteFromDetail()">삭제</button>
+  </div>
+</div>
+
+<!-- Google API Setup Modal -->
+<div class="overlay" id="setupOverlay" onclick="if(event.target===this)closeSetupModal()">
+  <div class="setup-modal">
+    <div class="modal-header">
+      <div class="modal-title">구글 캘린더 연동 설정</div>
+      <button class="close-btn" onclick="closeSetupModal()">&#x2715;</button>
+    </div>
+    <div class="modal-body">
+      <div class="setup-steps">
+        <div class="setup-step">
+          <div class="step-num">1</div>
+          <div class="step-text">
+            <a href="https://console.cloud.google.com/" target="_blank">Google Cloud Console</a>에 접속해서 <strong>새 프로젝트</strong>를 만드세요.
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">2</div>
+          <div class="step-text">
+            <strong>API 및 서비스 → 라이브러리</strong>에서 <strong>Google Calendar API</strong>를 검색해 사용 설정하세요.
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">3</div>
+          <div class="step-text">
+            <strong>사용자 인증 정보 → API 키 만들기</strong>를 클릭해 API 키를 발급받으세요.<br>
+            (키 제한: HTTP 리퍼러 → 사이트 URL 입력 권장)
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">4</div>
+          <div class="step-text">
+            <strong>OAuth 2.0 클라이언트 ID</strong>도 만드세요. (유형: 웹 애플리케이션, 승인된 JavaScript 원본에 사이트 URL 입력)
+          </div>
+        </div>
+        <div class="setup-step">
+          <div class="step-num">5</div>
+          <div class="step-text">
+            발급받은 값을 아래에 입력하세요.
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+              <div>
+                <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">API Key</div>
+                <div class="api-input-wrap">
+                  <input type="text" id="inputApiKey" placeholder="AIzaSy..." />
+                </div>
+              </div>
+              <div>
+                <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">OAuth Client ID</div>
+                <div class="api-input-wrap">
+                  <input type="text" id="inputClientId" placeholder="123456789-xxx.apps.googleusercontent.com" />
+                </div>
+              </div>
+              <div id="setupErr" class="api-err"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeSetupModal()">닫기</button>
+      <button class="btn-primary" onclick="saveApiConfig()">저장 후 연동</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Constants ──
+const COLORS = [
+  { bg: '#DBEAFE', border: '#3B82F6', text: '#1D4ED8' },
+  { bg: '#D1FAE5', border: '#10B981', text: '#065F46' },
+  { bg: '#FEF3C7', border: '#F59E0B', text: '#92400E' },
+  { bg: '#FCE7F3', border: '#EC4899', text: '#9D174D' },
+  { bg: '#FEE2E2', border: '#EF4444', text: '#991B1B' },
+  { bg: '#E0E7FF', border: '#6366F1', text: '#3730A3' },
+  { bg: '#F3F4F6', border: '#9CA3AF', text: '#374151' },
+];
+const GCAL_COLOR = { bg: '#E0F7FA', border: '#26C6DA', text: '#00607A' };
+const GCAL_SCOPES = 'https://www.googleapis.com/auth/calendar';
+const STORAGE_KEY = 'workcal_events';
+const CONFIG_KEY  = 'workcal_gcal_config';
+
+// ── State ──
+let currentYear, currentMonth, editingId = null, detailEventId = null, pickerYear;
+let gcalEvents = [];
+let isGcalConnected = false;
+let tokenClient = null;
+let gapiInited = false, gisInited = false;
+let selectedColorIdx = 0;
+
+// ── Storage helpers ──
+function loadEvents() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; } }
+function saveEventsLocal(evs) { localStorage.setItem(STORAGE_KEY, JSON.stringify(evs)); }
+function loadConfig() { try { return JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null'); } catch { return null; } }
+function saveConfig(cfg) { localStorage.setItem(CONFIG_KEY, JSON.stringify(cfg)); }
+
+// ── Date helpers ──
+function pad(n) { return String(n).padStart(2,'0'); }
+function dateStr(y,m,d) { return `${y}-${pad(m)}-${pad(d)}`; }
+function parseDateStr(s) { const [y,m,d] = s.split('-').map(Number); return {y,m,d}; }
+function formatDateKo(s) {
+  const {y,m,d} = parseDateStr(s);
+  const dow = ['일','월','화','수','목','금','토'][new Date(y,m-1,d).getDay()];
+  return `${y}년 ${m}월 ${d}일 (${dow})`;
+}
+
+// ── Color picker ──
+function renderColorPicker(idx=0) {
+  document.getElementById('colorPicker').innerHTML = COLORS.map((c,i) =>
+    `<div class="color-opt" style="background:${c.bg};outline:${i===idx?'3px solid '+c.border:'2px solid transparent'};outline-offset:1px" onclick="selectColor(${i})"></div>`
+  ).join('');
+}
+function selectColor(idx) { selectedColorIdx = idx; renderColorPicker(idx); }
+
+// ── Calendar Render ──
+function renderCalendar() {
+  const months = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  document.getElementById('monthLabel').textContent = `${currentYear}년 ${months[currentMonth]}`;
+  const today = new Date();
+  const todayStr = dateStr(today.getFullYear(), today.getMonth()+1, today.getDate());
+  const localEvents = loadEvents();
+
+  const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+  const lastDate  = new Date(currentYear, currentMonth+1, 0).getDate();
+  const prevLast  = new Date(currentYear, currentMonth, 0).getDate();
+  const cells = [];
+  for (let i = firstDay-1; i >= 0; i--) {
+    const pm = currentMonth===0?12:currentMonth, py = currentMonth===0?currentYear-1:currentYear;
+    cells.push({y:py,m:pm,d:prevLast-i,other:true});
+  }
+  for (let d=1; d<=lastDate; d++) cells.push({y:currentYear,m:currentMonth+1,d,other:false});
+  const remain = 42 - cells.length;
+  for (let d=1; d<=remain; d++) {
+    const nm = currentMonth===11?1:currentMonth+2, ny = currentMonth===11?currentYear+1:currentYear;
+    cells.push({y:ny,m:nm,d,other:true});
+  }
+
+  document.getElementById('daysGrid').innerHTML = cells.map(cell => {
+    const ds = dateStr(cell.y, cell.m, cell.d);
+    const dow = new Date(cell.y, cell.m-1, cell.d).getDay();
+    const cls = ['day-cell', cell.other?'other-month':'', ds===todayStr?'today':'',
+      dow===0?'sunday':'', dow===6?'saturday':''].filter(Boolean).join(' ');
+
+    const dayLocal = localEvents.filter(ev => ds >= ev.start && ds <= (ev.end||ev.start));
+    const dayGcal  = gcalEvents.filter(ev => ds >= ev.start && ds <= (ev.end||ev.start));
+    const allDay   = [...dayLocal.map(e=>({...e,_src:'local'})), ...dayGcal.map(e=>({...e,_src:'gcal'}))];
+    const maxShow  = 3;
+    const chips = allDay.slice(0,maxShow).map(ev => {
+      const c = ev._src==='gcal' ? GCAL_COLOR : COLORS[ev.color??0];
+      const gcalCls = ev._src==='gcal' ? ' gcal-chip' : '';
+      return `<div class="event-chip${gcalCls}" style="background:${c.bg};color:${c.text};border-left-color:${c.border}" onclick="showDetail(event,'${ev.id}','${ev._src}')">${ev.title}</div>`;
+    }).join('');
+    const more = allDay.length>maxShow ? `<div class="more-events">+${allDay.length-maxShow}개</div>` : '';
+
+    return `<div class="${cls}" onclick="cellClick(event,'${ds}')">
+      <div class="day-num">${cell.d}</div>
+      <div class="day-events">${chips}${more}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── Cell click ──
+function cellClick(e, ds) {
+  if (e.target.classList.contains('event-chip')) return;
+  closeDetail(); openAddModal(ds);
+}
+
+// ── Add/Edit Modal ──
+function openAddModal(defaultDate=null) {
+  editingId = null;
+  document.getElementById('modalTitle').textContent = '일정 추가';
+  document.getElementById('deleteBtn').style.display = 'none';
+  document.getElementById('evTitle').value = '';
+  document.getElementById('evNote').value = '';
+  const d = defaultDate || dateStr(currentYear, currentMonth+1, new Date().getDate());
+  document.getElementById('evStart').value = d;
+  document.getElementById('evEnd').value = d;
+  selectedColorIdx = 0; renderColorPicker(0);
+  updateGcalSyncField(true);
+  document.getElementById('modalOverlay').classList.add('show');
+  setTimeout(() => document.getElementById('evTitle').focus(), 50);
+}
+
+function openEditModal(id, src='local') {
+  if (src === 'gcal') {
+    const ev = gcalEvents.find(e => e.id === id);
+    if (!ev) return;
+    alert('구글 캘린더 일정은 Google Calendar에서 직접 수정해주세요.');
+    return;
+  }
+  const ev = loadEvents().find(e => e.id === id);
+  if (!ev) return;
+  editingId = id;
+  document.getElementById('modalTitle').textContent = '일정 수정';
+  document.getElementById('deleteBtn').style.display = 'block';
+  document.getElementById('evTitle').value = ev.title;
+  document.getElementById('evStart').value = ev.start;
+  document.getElementById('evEnd').value = ev.end || ev.start;
+  document.getElementById('evNote').value = ev.note || '';
+  selectedColorIdx = ev.color ?? 0; renderColorPicker(selectedColorIdx);
+  updateGcalSyncField(false);
+  document.getElementById('modalOverlay').classList.add('show');
+  setTimeout(() => document.getElementById('evTitle').focus(), 50);
+}
+
+function updateGcalSyncField(isNew) {
+  const field = document.getElementById('gcalSyncField');
+  const note  = document.getElementById('gcalSyncNote');
+  if (isGcalConnected && isNew) {
+    field.style.display = 'block';
+    document.getElementById('evSyncGcal').checked = true;
+    note.textContent = '체크 시 구글 캘린더에도 자동으로 추가돼요.';
+  } else {
+    field.style.display = 'none';
+  }
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('show'); editingId = null; }
+function handleOverlayClick(e) { if (e.target === document.getElementById('modalOverlay')) closeModal(); }
+
+async function saveEvent() {
+  const title = document.getElementById('evTitle').value.trim();
+  if (!title) { document.getElementById('evTitle').focus(); return; }
+  const start = document.getElementById('evStart').value;
+  const end   = document.getElementById('evEnd').value || start;
+  const note  = document.getElementById('evNote').value.trim();
+  const syncGcal = document.getElementById('evSyncGcal')?.checked && isGcalConnected && !editingId;
+
+  const events = loadEvents();
+  if (editingId) {
+    const idx = events.findIndex(e => e.id === editingId);
+    if (idx !== -1) events[idx] = { ...events[idx], title, start, end, note, color: selectedColorIdx };
+  } else {
+    const newEv = { id: 'ev_' + Date.now(), title, start, end, note, color: selectedColorIdx };
+    events.push(newEv);
+    if (syncGcal) await addToGcal(newEv);
+  }
+  saveEventsLocal(events);
+  closeModal(); renderCalendar();
+}
+
+function deleteEvent() {
+  if (!editingId || !confirm('이 일정을 삭제할까요?')) return;
+  saveEventsLocal(loadEvents().filter(e => e.id !== editingId));
+  closeModal(); renderCalendar();
+}
+
+// ── Detail Popup ──
+function showDetail(e, id, src='local') {
+  e.stopPropagation();
+  const ev = src==='gcal'
+    ? gcalEvents.find(e=>e.id===id)
+    : loadEvents().find(e=>e.id===id);
+  if (!ev) return;
+  detailEventId = id; detailEventSrc = src;
+
+  document.getElementById('detailTitle').textContent = ev.title;
+  const dateText = ev.start===ev.end ? formatDateKo(ev.start) : `${formatDateKo(ev.start)} ~ ${formatDateKo(ev.end)}`;
+  document.getElementById('detailDate').textContent = dateText;
+  const srcEl = document.getElementById('detailSrc');
+  srcEl.textContent = src==='gcal' ? 'Google Calendar' : '로컬';
+  srcEl.className = `detail-src ${src}`;
+  const noteEl = document.getElementById('detailNote');
+  noteEl.textContent = ev.note||''; noteEl.style.display = ev.note?'block':'none';
+
+  const popup = document.getElementById('detailPopup');
+  popup.classList.add('show');
+  const rect = e.target.getBoundingClientRect();
+  let left = rect.left, top = rect.bottom + 4;
+  if (left + 240 > window.innerWidth - 16) left = window.innerWidth - 256;
+  if (top + 150 > window.innerHeight - 16) top = rect.top - 154;
+  popup.style.left = left + 'px'; popup.style.top = top + 'px';
+}
+
+let detailEventSrc = 'local';
+function closeDetail() { document.getElementById('detailPopup').classList.remove('show'); detailEventId = null; }
+function editFromDetail() { const id=detailEventId, src=detailEventSrc; closeDetail(); openEditModal(id, src); }
+function deleteFromDetail() {
+  if (detailEventSrc==='gcal') { alert('구글 캘린더 일정은 Google Calendar에서 삭제해주세요.'); return; }
+  if (!confirm('삭제할까요?')) return;
+  saveEventsLocal(loadEvents().filter(e=>e.id!==detailEventId));
+  closeDetail(); renderCalendar();
+}
+
+// ── Y/M Picker ──
+function toggleYMPicker(e) {
+  e.stopPropagation();
+  const p = document.getElementById('ymPicker');
+  if (p.classList.contains('show')) { p.classList.remove('show'); return; }
+  pickerYear = currentYear; renderYMPicker();
+  const rect = document.getElementById('monthLabel').getBoundingClientRect();
+  p.style.left = (rect.left) + 'px'; p.style.top = (rect.bottom + 4) + 'px';
+  p.classList.add('show');
+}
+function renderYMPicker() {
+  document.getElementById('pickerYearLabel').textContent = pickerYear + '년';
+  const mn = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+  document.getElementById('pickerMonths').innerHTML = mn.map((m,i) =>
+    `<button class="ym-month-btn ${i===currentMonth&&pickerYear===currentYear?'current':''}" onclick="selectYM(${i})">${m}</button>`
+  ).join('');
+}
+function changePickerYear(d) { pickerYear+=d; renderYMPicker(); }
+function selectYM(m) { currentYear=pickerYear; currentMonth=m; document.getElementById('ymPicker').classList.remove('show'); renderCalendar(); }
+function goToday() { const t=new Date(); currentYear=t.getFullYear(); currentMonth=t.getMonth(); renderCalendar(); }
+
+// ── Search ──
+function highlight(text, q) {
+  const esc = q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return text.replace(new RegExp(`(${esc})`,'gi'),'<mark>$1</mark>');
+}
+function onSearch() {
+  const q = document.getElementById('searchInput').value.trim();
+  document.getElementById('searchClear').style.display = q?'block':'none';
+  if (!q) { document.getElementById('searchResults').classList.remove('show'); document.getElementById('calendarWrap').style.display=''; return; }
+  document.getElementById('calendarWrap').style.display='none';
+  document.getElementById('searchResults').classList.add('show');
+  const lower = q.toLowerCase();
+  const local = loadEvents().filter(ev=>ev.title.toLowerCase().includes(lower)||(ev.note&&ev.note.toLowerCase().includes(lower))).map(e=>({...e,_src:'local'}));
+  const gcal  = gcalEvents.filter(ev=>ev.title.toLowerCase().includes(lower)||(ev.note&&ev.note.toLowerCase().includes(lower))).map(e=>({...e,_src:'gcal'}));
+  const all   = [...local,...gcal].sort((a,b)=>a.start.localeCompare(b.start));
+  document.getElementById('searchHeader').textContent = all.length>0?`검색 결과 ${all.length}건`:'';
+  if (!all.length) { document.getElementById('searchList').innerHTML=`<div class="search-empty">일치하는 일정이 없어요</div>`; return; }
+  document.getElementById('searchList').innerHTML = all.map(ev=>{
+    const c = ev._src==='gcal'?GCAL_COLOR:COLORS[ev.color??0];
+    const dt = ev.start===ev.end?formatDateKo(ev.start):`${formatDateKo(ev.start)} ~ ${formatDateKo(ev.end)}`;
+    const noteHtml = ev.note?`<div class="search-item-note">${highlight(ev.note,q)}</div>`:'';
+    const src = ev._src==='gcal'?'<span class="search-src gcal">Google</span>':'<span class="search-src local">로컬</span>';
+    return `<div class="search-item" onclick="jumpToEvent('${ev.id}','${ev._src}')">
+      <div class="search-item-dot" style="background:${c.border}"></div>
+      <div class="search-item-body">
+        <div class="search-item-title">${highlight(ev.title,q)}${src}</div>
+        <div class="search-item-date">${dt}</div>${noteHtml}
+      </div></div>`;
+  }).join('');
+}
+function clearSearch() {
+  document.getElementById('searchInput').value='';
+  document.getElementById('searchClear').style.display='none';
+  document.getElementById('searchResults').classList.remove('show');
+  document.getElementById('calendarWrap').style.display='';
+}
+function jumpToEvent(id, src='local') {
+  const ev = src==='gcal' ? gcalEvents.find(e=>e.id===id) : loadEvents().find(e=>e.id===id);
+  if (!ev) return;
+  const d = parseDateStr(ev.start);
+  currentYear=d.y; currentMonth=d.m-1;
+  clearSearch(); renderCalendar();
+  setTimeout(() => openEditModal(id, src), 100);
+}
+
+// ── Export/Import ──
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(loadEvents(),null,2)],{type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  const t = new Date(); a.download=`workcal_backup_${dateStr(t.getFullYear(),t.getMonth()+1,t.getDate())}.json`;
+  a.click();
+}
+function importJSON(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (!Array.isArray(data)) throw new Error();
+      if (!confirm(`${data.length}개 일정을 불러올까요? 기존 데이터는 덮어씌워집니다.`)) return;
+      saveEventsLocal(data); renderCalendar(); alert('복원 완료!');
+    } catch { alert('올바른 백업 파일이 아닙니다.'); }
+    e.target.value='';
+  };
+  reader.readAsText(file);
+}
+
+// ── Google Calendar API ──
+function handleGcalBtn() {
+  if (isGcalConnected) {
+    if (confirm('구글 캘린더 연동을 해제할까요?')) disconnectGcal();
+    return;
+  }
+  const cfg = loadConfig();
+  if (!cfg || !cfg.apiKey || !cfg.clientId) { openSetupModal(); return; }
+  initGapiGis(cfg);
+}
+
+function openSetupModal() {
+  const cfg = loadConfig();
+  if (cfg) {
+    document.getElementById('inputApiKey').value = cfg.apiKey||'';
+    document.getElementById('inputClientId').value = cfg.clientId||'';
+  }
+  document.getElementById('setupOverlay').classList.add('show');
+}
+function closeSetupModal() { document.getElementById('setupOverlay').classList.remove('show'); }
+
+function saveApiConfig() {
+  const apiKey   = document.getElementById('inputApiKey').value.trim();
+  const clientId = document.getElementById('inputClientId').value.trim();
+  const errEl    = document.getElementById('setupErr');
+  if (!apiKey || !clientId) { errEl.textContent='API Key와 Client ID를 모두 입력해주세요.'; errEl.style.display='block'; return; }
+  errEl.style.display='none';
+  saveConfig({ apiKey, clientId });
+  closeSetupModal();
+  document.getElementById('setupBanner').classList.remove('show');
+  initGapiGis({ apiKey, clientId });
+}
+
+function initGapiGis(cfg) {
+  showSyncBar('구글 API 초기화 중...');
+  if (window.gapi && window.google) { _initBoth(cfg); return; }
+
+  // Load GAPI
+  const gapiScript = document.createElement('script');
+  gapiScript.src = 'https://apis.google.com/js/api.js';
+  gapiScript.onload = () => {
+    gapi.load('client', async () => {
+      await gapi.client.init({ apiKey: cfg.apiKey, discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest'] });
+      gapiInited = true;
+      if (gisInited) _requestToken(cfg);
+    });
+  };
+  document.head.appendChild(gapiScript);
+
+  // Load GIS
+  const gisScript = document.createElement('script');
+  gisScript.src = 'https://accounts.google.com/gsi/client';
+  gisScript.onload = () => {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: cfg.clientId,
+      scope: GCAL_SCOPES,
+      callback: async (resp) => {
+        if (resp.error) { hideSyncBar(); alert('인증 실패: ' + resp.error); return; }
+        isGcalConnected = true;
+        updateGcalUI(true);
+        await syncGcalEvents();
+      }
+    });
+    gisInited = true;
+    if (gapiInited) _requestToken(cfg);
+  };
+  document.head.appendChild(gisScript);
+}
+
+function _initBoth(cfg) {
+  gapi.load('client', async () => {
+    await gapi.client.init({ apiKey: cfg.apiKey, discoveryDocs: ['https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest'] });
+    gapiInited = true;
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: cfg.clientId, scope: GCAL_SCOPES,
+      callback: async (resp) => {
+        if (resp.error) { hideSyncBar(); alert('인증 실패: ' + resp.error); return; }
+        isGcalConnected = true; updateGcalUI(true);
+        await syncGcalEvents();
+      }
+    });
+    gisInited = true;
+    _requestToken(cfg);
+  });
+}
+
+function _requestToken(cfg) {
+  hideSyncBar();
+  if (!tokenClient) return;
+  if (gapi.client.getToken() === null) {
+    tokenClient.requestAccessToken({ prompt: 'consent' });
+  } else {
+    tokenClient.requestAccessToken({ prompt: '' });
+  }
+}
+
+async function syncGcalEvents() {
+  showSyncBar('구글 캘린더 동기화 중...');
+  try {
+    const now = new Date();
+    const timeMin = new Date(now.getFullYear()-1, 0, 1).toISOString();
+    const timeMax = new Date(now.getFullYear()+2, 11, 31).toISOString();
+    const resp = await gapi.client.calendar.events.list({
+      calendarId: 'primary', timeMin, timeMax,
+      showDeleted: false, singleEvents: true, maxResults: 500, orderBy: 'startTime'
+    });
+    gcalEvents = (resp.result.items || []).map(ev => {
+      const start = ev.start.date || ev.start.dateTime?.split('T')[0];
+      const end   = ev.end.date
+        ? dateStr(...(() => { const d=new Date(ev.end.date); d.setDate(d.getDate()-1); return [d.getFullYear(),d.getMonth()+1,d.getDate()]; })())
+        : ev.end.dateTime?.split('T')[0];
+      return { id: ev.id, title: ev.summary||'(제목 없음)', start, end: end||start, note: ev.description||'', _gcal:true };
+    });
+    renderCalendar();
+  } catch(e) {
+    alert('구글 캘린더 로드 실패: ' + (e.result?.error?.message || e.message));
+  } finally { hideSyncBar(); }
+}
+
+async function addToGcal(ev) {
+  if (!isGcalConnected) return;
+  try {
+    const endDate = new Date(ev.end);
+    endDate.setDate(endDate.getDate()+1);
+    const endStr = dateStr(endDate.getFullYear(), endDate.getMonth()+1, endDate.getDate());
+    await gapi.client.calendar.events.insert({
+      calendarId: 'primary',
+      resource: {
+        summary: ev.title,
+        description: ev.note||'',
+        start: { date: ev.start },
+        end:   { date: endStr }
+      }
+    });
+    await syncGcalEvents();
+  } catch(e) {
+    console.warn('구글 캘린더 추가 실패:', e);
+  }
+}
+
+function disconnectGcal() {
+  if (gapi?.client?.getToken()) {
+    google.accounts.oauth2.revoke(gapi.client.getToken().access_token, ()=>{});
+    gapi.client.setToken('');
+  }
+  isGcalConnected = false; gcalEvents = [];
+  updateGcalUI(false); renderCalendar();
+}
+
+function updateGcalUI(connected) {
+  const btn = document.getElementById('gcalBtn');
+  const status = document.getElementById('gcalStatus');
+  const btnText = document.getElementById('gcalBtnText');
+  if (connected) {
+    btn.classList.add('connected'); btnText.textContent='연동 해제';
+    status.textContent='● 연동됨'; status.className='gcal-status on';
+  } else {
+    btn.classList.remove('connected'); btnText.textContent='구글 연동';
+    status.textContent='● 미연동'; status.className='gcal-status off';
+  }
+}
+
+function showSyncBar(msg) {
+  document.getElementById('syncMsg').textContent=msg;
+  document.getElementById('syncBar').classList.add('show');
+}
+function hideSyncBar() { document.getElementById('syncBar').classList.remove('show'); }
+
+// ── Keyboard / Click outside ──
+document.addEventListener('keydown', e => {
+  if (e.key==='Escape') {
+    closeModal(); closeDetail();
+    document.getElementById('ymPicker').classList.remove('show');
+    document.getElementById('setupOverlay').classList.remove('show');
+    if (document.getElementById('searchInput').value) clearSearch();
+  }
+  if (document.getElementById('modalOverlay').classList.contains('show')) return;
+  if (document.getElementById('setupOverlay').classList.contains('show')) return;
+  if (document.activeElement===document.getElementById('searchInput')) return;
+  if (e.key==='ArrowLeft') prevMonth();
+  if (e.key==='ArrowRight') nextMonth();
+});
+
+document.addEventListener('click', e => {
+  const popup = document.getElementById('detailPopup');
+  const ym    = document.getElementById('ymPicker');
+  if (popup.classList.contains('show') && !popup.contains(e.target) && !e.target.classList.contains('event-chip')) closeDetail();
+  if (ym.classList.contains('show') && !ym.contains(e.target) && !document.getElementById('monthLabel').contains(e.target)) ym.classList.remove('show');
+});
+
+function prevMonth() { if(currentMonth===0){currentYear--;currentMonth=11;}else currentMonth--; renderCalendar(); }
+function nextMonth() { if(currentMonth===11){currentYear++;currentMonth=0;}else currentMonth++; renderCalendar(); }
+document.getElementById('prevBtn').onclick = prevMonth;
+document.getElementById('nextBtn').onclick = nextMonth;
+
+// ── Init ──
+const _now = new Date();
+currentYear = _now.getFullYear(); currentMonth = _now.getMonth();
+renderCalendar();
+
+// Check if API config exists
+const _cfg = loadConfig();
+if (!_cfg || !_cfg.apiKey) {
+  document.getElementById('setupBanner').classList.add('show');
+}
+</script>
+</body>
+</html>
