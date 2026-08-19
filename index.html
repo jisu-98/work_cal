@@ -46,6 +46,34 @@
   .add-btn { background: var(--accent); color: white; border: none; border-radius: 8px; padding: 7px 16px; font-size: 13px; font-family: 'Noto Sans KR', sans-serif; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: background 0.15s; white-space: nowrap; }
   .add-btn:hover { background: var(--accent-hover); }
 
+  /* ── View Toggle ── */
+  .view-toggle { display: flex; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 3px; gap: 2px; }
+  .view-tab { padding: 5px 14px; border-radius: 6px; border: none; background: none; font-size: 12px; font-family: 'Noto Sans KR', sans-serif; cursor: pointer; color: var(--text-secondary); transition: all 0.15s; font-weight: 500; }
+  .view-tab.active { background: var(--surface); color: var(--text-primary); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+  /* ── List View ── */
+  .list-wrap { flex: 1; padding: 20px 28px; display: none; flex-direction: column; gap: 16px; }
+  .list-wrap.show { display: flex; }
+  .list-filter-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .filter-btn { padding: 5px 14px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); font-size: 12px; font-family: 'Noto Sans KR', sans-serif; cursor: pointer; color: var(--text-secondary); transition: all 0.15s; }
+  .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .filter-btn.active { background: var(--accent); border-color: var(--accent); color: white; font-weight: 500; }
+  .list-count { font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; margin-left: auto; }
+  .list-body { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+  .list-month-group { display: flex; flex-direction: column; gap: 4px; }
+  .list-month-label { font-size: 11px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.8px; text-transform: uppercase; font-family: 'JetBrains Mono', monospace; padding: 8px 0 4px; border-bottom: 1px solid var(--border); margin-bottom: 2px; }
+  .list-item { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 11px 14px; display: flex; align-items: flex-start; gap: 12px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+  .list-item:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(37,99,235,0.07); }
+  .list-item-color { width: 4px; border-radius: 2px; align-self: stretch; flex-shrink: 0; min-height: 36px; }
+  .list-item-body { flex: 1; min-width: 0; }
+  .list-item-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list-item-date { font-size: 11px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; margin-bottom: 2px; }
+  .list-item-note { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list-item-src { font-size: 10px; padding: 1px 5px; border-radius: 3px; font-family: 'JetBrains Mono', monospace; flex-shrink: 0; margin-top: 2px; }
+  .list-item-src.gcal { background: #E0F2FE; color: #0369A1; }
+  .list-item-src.local { background: #F3F4F6; color: #6B7280; }
+  .list-empty { text-align: center; padding: 60px 0; color: var(--text-muted); font-size: 13px; }
+
   /* ── Sync bar ── */
   .sync-bar { background: #EFF6FF; border-bottom: 1px solid #BFDBFE; padding: 7px 28px; display: none; align-items: center; gap: 10px; font-size: 12px; color: var(--accent); }
   .sync-bar.show { display: flex; }
@@ -178,6 +206,10 @@
       <button class="nav-btn" id="nextBtn">&#8250;</button>
     </div>
     <button class="today-btn" onclick="goToday()">오늘</button>
+    <div class="view-toggle">
+      <button class="view-tab active" id="tabCal" onclick="switchView('cal')">📅 달력</button>
+      <button class="view-tab" id="tabList" onclick="switchView('list')">📋 목록</button>
+    </div>
   </div>
   <div class="header-right">
     <div class="search-wrap">
@@ -223,6 +255,19 @@
 <div class="search-results" id="searchResults">
   <div class="search-header" id="searchHeader"></div>
   <div id="searchList"></div>
+</div>
+
+<!-- List View -->
+<div class="list-wrap" id="listWrap">
+  <div class="list-filter-bar">
+    <button class="filter-btn active" onclick="setFilter('all')">전체</button>
+    <button class="filter-btn" onclick="setFilter('month')">이번 달</button>
+    <button class="filter-btn" onclick="setFilter('quarter')">이번 분기</button>
+    <button class="filter-btn" onclick="setFilter('year')">올해</button>
+    <button class="filter-btn" onclick="setFilter('future')">앞으로</button>
+    <span class="list-count" id="listCount"></span>
+  </div>
+  <div class="list-body" id="listBody"></div>
 </div>
 
 <div class="calendar-wrap" id="calendarWrap">
@@ -594,11 +639,70 @@ function highlight(text, q) {
   const esc = q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   return text.replace(new RegExp(`(${esc})`,'gi'),'<mark>$1</mark>');
 }
+// parse date query → {y, mo, d} or null
+function parseDateQuery(q) {
+  const s = q.trim();
+  // 20260913 → 2026년 9월 13일
+  let m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return { y: +m[1], mo: +m[2], d: +m[3] };
+  // 202609 → 2026년 9월
+  m = s.match(/^(\d{4})(\d{2})$/);
+  if (m) return { y: +m[1], mo: +m[2], d: null };
+  // 2026 → 2026년 1월
+  m = s.match(/^(\d{4})$/);
+  if (m) return { y: +m[1], mo: null, d: null };
+  return null;
+}
+
 function onSearch() {
   const q = document.getElementById('searchInput').value.trim();
   document.getElementById('searchClear').style.display = q?'block':'none';
-  if (!q) { document.getElementById('searchResults').classList.remove('show'); document.getElementById('calendarWrap').style.display=''; return; }
+  if (!q) {
+    document.getElementById('searchResults').classList.remove('show');
+    document.getElementById('calendarWrap').style.display = currentView==='cal'?'':'none';
+    document.getElementById('listWrap').classList.toggle('show', currentView==='list');
+    return;
+  }
+
+  // ── Date navigation shortcut ──
+  const dq = parseDateQuery(q);
+  if (dq) {
+    const now = new Date();
+    const targetY  = dq.y  ?? now.getFullYear();
+    const targetMo = dq.mo ?? 1;
+    const targetD  = dq.d;
+    // validate month/day range
+    if (targetMo < 1 || targetMo > 12) { /* fall through to event search */ }
+    else {
+      document.getElementById('calendarWrap').style.display='';
+      document.getElementById('listWrap').classList.remove('show');
+      currentYear  = targetY;
+      currentMonth = targetMo - 1;
+      if (currentView !== 'cal') switchView('cal');
+      renderCalendar();
+      // label
+      const label = targetD
+        ? `${targetY}년 ${targetMo}월 ${targetD}일로 이동했어요`
+        : dq.mo
+          ? `${targetY}년 ${targetMo}월로 이동했어요`
+          : `${targetY}년으로 이동했어요`;
+      document.getElementById('searchResults').classList.add('show');
+      document.getElementById('searchHeader').textContent = '';
+      document.getElementById('searchList').innerHTML = `
+        <div class="search-item" style="cursor:default;background:#EFF6FF;border-color:#BFDBFE">
+          <div class="search-item-dot" style="background:#3B82F6"></div>
+          <div class="search-item-body">
+            <div class="search-item-title" style="color:#1D4ED8">📅 ${label}</div>
+            <div class="search-item-date">달력에서 확인하세요</div>
+          </div>
+        </div>`;
+      return;
+    }
+  }
+
+  // ── Event search ──
   document.getElementById('calendarWrap').style.display='none';
+  document.getElementById('listWrap').classList.remove('show');
   document.getElementById('searchResults').classList.add('show');
   const lower = q.toLowerCase();
   const local = loadEvents().filter(ev=>ev.title.toLowerCase().includes(lower)||(ev.note&&ev.note.toLowerCase().includes(lower))).map(e=>({...e,_src:'local'}));
@@ -850,6 +954,110 @@ function prevMonth() { if(currentMonth===0){currentYear--;currentMonth=11;}else 
 function nextMonth() { if(currentMonth===11){currentYear++;currentMonth=0;}else currentMonth++; renderCalendar(); }
 document.getElementById('prevBtn').onclick = prevMonth;
 document.getElementById('nextBtn').onclick = nextMonth;
+
+// ── View Toggle ──
+let currentView = 'cal';
+let currentFilter = 'all';
+
+function switchView(view) {
+  currentView = view;
+  document.getElementById('tabCal').classList.toggle('active', view==='cal');
+  document.getElementById('tabList').classList.toggle('active', view==='list');
+  document.getElementById('calendarWrap').style.display = view==='cal' ? '' : 'none';
+  document.getElementById('listWrap').classList.toggle('show', view==='list');
+  // hide nav controls when in list view
+  document.getElementById('prevBtn').style.visibility = view==='cal' ? '' : 'hidden';
+  document.getElementById('nextBtn').style.visibility = view==='cal' ? '' : 'hidden';
+  document.getElementById('monthLabel').style.visibility = view==='cal' ? '' : 'hidden';
+  if (view==='list') renderList();
+}
+
+function setFilter(f) {
+  currentFilter = f;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  renderList();
+}
+
+function renderList() {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth()+1, d = now.getDate();
+  const todayStr = dateStr(y, m, d);
+
+  // filter bounds
+  let fromStr = null, toStr = null;
+  if (currentFilter === 'month') {
+    fromStr = dateStr(y, m, 1);
+    toStr   = dateStr(y, m, new Date(y, m, 0).getDate());
+  } else if (currentFilter === 'quarter') {
+    const qStart = Math.floor((m-1)/3)*3+1;
+    fromStr = dateStr(y, qStart, 1);
+    toStr   = dateStr(y, qStart+2, new Date(y, qStart+2, 0).getDate());
+  } else if (currentFilter === 'year') {
+    fromStr = dateStr(y, 1, 1);
+    toStr   = dateStr(y, 12, 31);
+  } else if (currentFilter === 'future') {
+    fromStr = todayStr;
+  }
+
+  const local = loadEvents().map(e=>({...e,_src:'local'}));
+  const gcal  = gcalEvents.map(e=>({...e,_src:'gcal'}));
+  let all = [...local, ...gcal];
+
+  // apply filter
+  all = all.filter(ev => {
+    const s = ev.start, e2 = ev.end||ev.start;
+    if (fromStr && e2 < fromStr) return false;
+    if (toStr   && s  > toStr)   return false;
+    return true;
+  });
+
+  all.sort((a,b) => a.start.localeCompare(b.start));
+
+  document.getElementById('listCount').textContent = `${all.length}개 일정`;
+
+  if (!all.length) {
+    document.getElementById('listBody').innerHTML = `<div class="list-empty">해당 기간에 일정이 없어요</div>`;
+    return;
+  }
+
+  // group by month
+  const groups = {};
+  all.forEach(ev => {
+    const {y:ey, m:em} = parseDateStr(ev.start);
+    const key = `${ey}-${pad(em)}`;
+    if (!groups[key]) groups[key] = { label: `${ey}년 ${em}월`, items: [] };
+    groups[key].items.push(ev);
+  });
+
+  document.getElementById('listBody').innerHTML = Object.values(groups).map(g => `
+    <div class="list-month-group">
+      <div class="list-month-label">${g.label}</div>
+      ${g.items.map(ev => {
+        const c = ev._src==='gcal' ? GCAL_COLOR : COLORS[ev.color??0];
+        const dt = ev.start===ev.end ? formatDateKo(ev.start) : `${formatDateKo(ev.start)} ~ ${formatDateKo(ev.end)}`;
+        const noteHtml = ev.note ? `<div class="list-item-note">${ev.note}</div>` : '';
+        const srcHtml = ev._src==='gcal'
+          ? `<span class="list-item-src gcal">Google</span>`
+          : `<span class="list-item-src local">로컬</span>`;
+        return `<div class="list-item" onclick="listItemClick('${ev.id}','${ev._src}')">
+          <div class="list-item-color" style="background:${c.border}"></div>
+          <div class="list-item-body">
+            <div class="list-item-title">${ev.title}</div>
+            <div class="list-item-date">${dt}</div>
+            ${noteHtml}
+          </div>
+          ${srcHtml}
+        </div>`;
+      }).join('')}
+    </div>
+  `).join('');
+}
+
+function listItemClick(id, src) {
+  if (src==='gcal') { openEditModal(id, 'gcal'); return; }
+  openEditModal(id, 'local');
+}
 
 // ── Init ──
 const _now = new Date();
